@@ -9,6 +9,7 @@
 -- 表名：project_task (项目任务表 - 企业级进阶版)
 -- 作用：管理项目内的任务拆解、指派、截止日期与进度追踪。
 -- ==========================================================
+DROP TABLE IF EXISTS `project_task`;
 CREATE TABLE `project_task` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '任务ID',
   `project_id` BIGINT NOT NULL COMMENT '所属项目ID',

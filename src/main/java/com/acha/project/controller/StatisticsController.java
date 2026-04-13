@@ -34,6 +34,11 @@ public class StatisticsController {
     @Resource
     private StatisticsService statisticsService;
 
+    /**
+     * 获取系统总览数据
+     * @param requestDTO 统计查询参数（非必需）
+     * @return 返回包含各类数据统计的系统概览
+     */
     @Operation(summary = "系统总览数据")
     @PostMapping("/overview")
     public BaseResponse<OverviewVO> getOverview(@RequestBody(required = false) StatisticsQueryRequestDTO requestDTO) {
@@ -45,6 +50,11 @@ public class StatisticsController {
         return BaseResponse.success(overview);
     }
 
+    /**
+     * 获取经费申请及批准趋势分析
+     * @param requestDTO 统计查询参数（非必需）
+     * @return 返回经费申请趋势数据列表
+     */
     @Operation(summary = "经费申请及批准趋势分析")
     @PostMapping("/fund/trend")
     public BaseResponse<List<FundTrendVO>> getFundTrend(@RequestBody(required = false) StatisticsQueryRequestDTO requestDTO) {
@@ -56,6 +66,11 @@ public class StatisticsController {
         return BaseResponse.success(trendData);
     }
 
+    /**
+     * 获取成果提交及审核趋势分析
+     * @param requestDTO 统计查询参数（非必需）
+     * @return 返回成果提交趋势数据列表
+     */
     @Operation(summary = "成果提交及审核趋势分析")
     @PostMapping("/achievement/trend")
     public BaseResponse<List<AchievementTrendVO>> getAchievementTrend(@RequestBody(required = false) StatisticsQueryRequestDTO requestDTO) {

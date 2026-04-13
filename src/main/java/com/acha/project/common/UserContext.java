@@ -8,7 +8,6 @@ import com.acha.project.model.dto.user.LoginUserDTO;
  */
 public class UserContext {
 
-    // 这是一个线程本地变量，每个线程都有自己独立的一份，互不干扰
     private static final ThreadLocal<LoginUserDTO> USER_HOLDER = new ThreadLocal<>();
 
     /**

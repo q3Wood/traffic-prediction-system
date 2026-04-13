@@ -16,7 +16,8 @@ public class ProjectAchievementVO implements Serializable {
 
     @Schema(description = "所属项目ID")
     private Long projectId;
-
+    @Schema(description = "所属项目名称")
+    private String projectName;
     @Schema(description = "成果提交人ID")
     private Long submitterId;
 
@@ -28,6 +29,9 @@ public class ProjectAchievementVO implements Serializable {
 
     @Schema(description = "成果类型(论文、专利、软著等)")
     private String achievementType;
+
+    @Schema(description = "成果质量级别(优秀、良好、一般等)")
+    private String qualityGrade;
 
     @Schema(description = "附件物理存储路径/或者虚拟映射路径")
     private String fileUrl;

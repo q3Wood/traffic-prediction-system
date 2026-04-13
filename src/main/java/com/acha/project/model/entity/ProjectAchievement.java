@@ -34,6 +34,10 @@ public class ProjectAchievement implements Serializable {
     @TableField("achievement_type")
     private String achievementType;
 
+    @Schema(description = "成果质量级别(关联sys_config)")
+    @TableField("quality_grade")
+    private String qualityGrade;
+
     @Schema(description = "附件物理存储路径")
     @TableField("file_url")
     private String fileUrl;

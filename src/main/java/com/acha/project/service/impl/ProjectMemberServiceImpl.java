@@ -26,6 +26,11 @@ public class ProjectMemberServiceImpl extends ServiceImpl<ProjectMemberMapper, P
     }
 
     @Override
+    /**
+     * 添加命炎员
+     * @param requestDTO 添加命炎员请求参数
+     * @return 是否添加成功
+     */
     public boolean addMember(ProjectMemberAddRequestDTO requestDTO) {
         if (requestDTO == null || requestDTO.getProjectId() == null || requestDTO.getUserId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
@@ -43,7 +48,6 @@ public class ProjectMemberServiceImpl extends ServiceImpl<ProjectMemberMapper, P
 
         // 2. 权限校验：只有项目负责人有权添加成员
         if (!projectInfo.getLeaderId().equals(currentUserId)) {
-            // 这里为了简化，只判断是否为负责人。如果以后有管理员概念，也可以在这里加 admin 判断
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "仅项目负责人可添加团队成员");
         }
 
@@ -73,6 +77,11 @@ public class ProjectMemberServiceImpl extends ServiceImpl<ProjectMemberMapper, P
     }
 
     @Override
+    /**
+     * 移驤基蠏员
+     * @param requestDTO 移驤基蠏员请求参数
+     * @return 是否移驤成功
+     */
     public boolean removeMember(ProjectMemberRemoveRequestDTO requestDTO) {
         if (requestDTO == null || requestDTO.getProjectId() == null || requestDTO.getUserId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
@@ -111,6 +120,11 @@ public class ProjectMemberServiceImpl extends ServiceImpl<ProjectMemberMapper, P
     }
 
     @Override
+    /**
+     * 分页查询项目上码成员列表
+     * @param projectId 项目 ID
+     * @return 项目成员信息列表
+     */
     public List<ProjectMemberVO> listMembers(Long projectId) {
         if (projectId == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "项目ID为空");

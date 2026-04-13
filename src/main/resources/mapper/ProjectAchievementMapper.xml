@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.acha.project.mapper.ProjectAchievementMapper">
-
+    <!-- 根据项目ID和用户ID检查项目状态，确保用户是项目成员或负责人 -->
     <select id="checkProjectStatusForMember" resultType="java.lang.Integer">
         SELECT pi.status
         FROM project_info pi
@@ -17,6 +17,7 @@
           )
     </select>
 
+    <!-- 根据成果ID获取项目负责人ID，用于权限校验 -->
     <select id="getProjectLeaderIdByAchievementId" resultType="java.lang.Long">
         SELECT pi.leader_id
         FROM project_info pi
@@ -24,14 +25,17 @@
         WHERE pa.id = #{achievementId}
     </select>
 
+    <!-- 分页查询项目成果列表，包含提交人姓名和最新的审核备注 -->
     <select id="listAchievementsWithSubmitterName" resultType="com.acha.project.model.vo.ProjectAchievementVO">
         SELECT
             pa.id,
             pa.project_id AS projectId,
+            pi.project_name AS projectName,
             pa.submitter_id AS submitterId,
             u.real_name AS submitterName,
             pa.title,
             pa.achievement_type AS achievementType,
+            pa.quality_grade AS qualityGrade,
             pa.file_url AS fileUrl,
             pa.status,
             pa.create_time AS createTime,
@@ -42,26 +46,597 @@
              LIMIT 1) AS auditRemark
         FROM project_achievement pa
         LEFT JOIN sys_user u ON pa.submitter_id = u.id
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
         WHERE pa.project_id = #{projectId} AND pa.del_flag = 0
         ORDER BY pa.create_time DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <!--  统计项目成果总数，用于分页查询 -->
     <select id="countAchievements" resultType="java.lang.Long">
         SELECT COUNT(*)
         FROM project_achievement pa
         WHERE pa.project_id = #{projectId} AND pa.del_flag = 0
     </select>
 
+    <!-- 更新项目成果状态（审核通过/驳回），并记录审核时间 -->
     <update id="updateAchievementStatus">
         UPDATE project_achievement
         SET status = #{status}, update_time = NOW()
         WHERE id = #{id} AND del_flag = 0
     </update>
 
+    <!-- 根据成果ID获取项目成果详情，用于审核页面展示 -->
     <select id="getAchievementById" resultType="com.acha.project.model.entity.ProjectAchievement">
         SELECT * FROM project_achievement
         WHERE id = #{id} AND del_flag = 0
+    </select>
+
+    <!-- ============================================ -->
+    <!-- 成果统计模块 SQL -->
+    <!-- ============================================ -->
+
+    <!-- 管理员：按成果类型和质量级别分别统计系统内所有已通过的成果 -->
+    <select id="sumAchievementsByTypeAll" resultType="com.acha.project.model.vo.AchievementStatVO">
+        SELECT COALESCE(pa.achievement_type, '未分类') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        GROUP BY COALESCE(pa.achievement_type, '未分类')
+        UNION ALL
+        SELECT COALESCE(pa.quality_grade, '未评级') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        GROUP BY COALESCE(pa.quality_grade, '未评级')
+        ORDER BY value DESC
+    </select>
+
+    <!-- 某人：其负责或参与的所有项目中的已通过成果（按类型和质量分别汇总） -->
+    <select id="sumAchievementsByTypeByUserAll" resultType="com.acha.project.model.vo.AchievementStatVO" parameterType="long">
+        SELECT COALESCE(pa.achievement_type, '未分类') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        AND pa.project_id IN (
+            SELECT DISTINCT pi.id
+            FROM project_info pi
+            LEFT JOIN project_member pm ON pm.project_id = pi.id AND pm.del_flag = 0
+            WHERE pi.del_flag = 0 AND (pi.leader_id = #{userId} OR pm.user_id = #{userId})
+        )
+        GROUP BY COALESCE(pa.achievement_type, '未分类')
+        UNION ALL
+        SELECT COALESCE(pa.quality_grade, '未评级') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        AND pa.project_id IN (
+            SELECT DISTINCT pi.id
+            FROM project_info pi
+            LEFT JOIN project_member pm ON pm.project_id = pi.id AND pm.del_flag = 0
+            WHERE pi.del_flag = 0 AND (pi.leader_id = #{userId} OR pm.user_id = #{userId})
+        )
+        GROUP BY COALESCE(pa.quality_grade, '未评级')
+        ORDER BY value DESC
+    </select>
+
+    <!-- 某人：其负责的所有项目中的已通过成果（按类型和质量分别汇总） -->
+    <select id="sumAchievementsByTypeByLeader" resultType="com.acha.project.model.vo.AchievementStatVO" parameterType="long">
+        SELECT COALESCE(pa.achievement_type, '未分类') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        AND pa.project_id IN (
+            SELECT pi.id
+            FROM project_info pi
+            WHERE pi.del_flag = 0 AND pi.leader_id = #{userId}
+        )
+        GROUP BY COALESCE(pa.achievement_type, '未分类')
+        UNION ALL
+        SELECT COALESCE(pa.quality_grade, '未评级') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        AND pa.project_id IN (
+            SELECT pi.id
+            FROM project_info pi
+            WHERE pi.del_flag = 0 AND pi.leader_id = #{userId}
+        )
+        GROUP BY COALESCE(pa.quality_grade, '未评级')
+        ORDER BY value DESC
+    </select>
+
+    <!-- 某人：作为成员但非负责人的项目中的已通过成果（按类型和质量分别汇总） -->
+    <select id="sumAchievementsByTypeByMember" resultType="com.acha.project.model.vo.AchievementStatVO" parameterType="long">
+        SELECT COALESCE(pa.achievement_type, '未分类') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        AND pa.project_id IN (
+            SELECT DISTINCT pm.project_id
+            FROM project_member pm
+            JOIN project_info pi ON pi.id = pm.project_id
+            WHERE pm.del_flag = 0 AND pm.user_id = #{userId}
+            AND (pi.leader_id IS NULL OR pi.leader_id != #{userId})
+        )
+        GROUP BY COALESCE(pa.achievement_type, '未分类')
+        UNION ALL
+        SELECT COALESCE(pa.quality_grade, '未评级') AS name, COUNT(*) AS value
+        FROM project_achievement pa
+        WHERE pa.del_flag = 0 AND pa.status = 1
+        AND pa.project_id IN (
+            SELECT DISTINCT pm.project_id
+            FROM project_member pm
+            JOIN project_info pi ON pi.id = pm.project_id
+            WHERE pm.del_flag = 0 AND pm.user_id = #{userId}
+            AND (pi.leader_id IS NULL OR pi.leader_id != #{userId})
+        )
+        GROUP BY COALESCE(pa.quality_grade, '未评级')
+        ORDER BY value DESC
+    </select>
+
+    <!-- 分页查询：所有项目的成果统计 -->
+    <select id="selectProjectsWithAchievementStatsAll" resultType="com.acha.project.model.vo.ProjectAchievementStatVO">
+        SELECT
+            p.id AS projectId,
+            p.project_name AS projectName,
+            p.leader_id AS leaderId,
+            u.real_name AS leaderName,
+            COALESCE(COUNT(pa.id), 0) AS achievementCount,
+            COALESCE(SUM(CASE WHEN pa.status = 0 THEN 1 ELSE 0 END), 0) AS pendingCount,
+            COALESCE(SUM(CASE WHEN pa.status = 1 THEN 1 ELSE 0 END), 0) AS approvedCount,
+            COALESCE(SUM(CASE WHEN pa.status = 2 THEN 1 ELSE 0 END), 0) AS rejectedCount
+        FROM project_info p
+        LEFT JOIN project_achievement pa ON pa.project_id = p.id AND pa.del_flag = 0
+        LEFT JOIN sys_user u ON u.id = p.leader_id
+        WHERE p.del_flag = 0
+        GROUP BY p.id
+        ORDER BY p.update_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 统计所有项目数（用于分页） -->
+    <select id="countProjectsForAchievementStats" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT id)
+        FROM project_info
+        WHERE del_flag = 0
+    </select>
+
+    <!-- 分页查询：某人负责或参与的项目成果统计（用UNION避免用户既是负责人又是成员时的重复计算） -->
+    <select id="selectProjectsWithAchievementStatsByUserAll" resultType="com.acha.project.model.vo.ProjectAchievementStatVO" parameterType="long">
+        SELECT * FROM (
+            SELECT
+                p.id AS projectId,
+                p.project_name AS projectName,
+                p.leader_id AS leaderId,
+                u.real_name AS leaderName,
+                COALESCE(COUNT(DISTINCT pa.id), 0) AS achievementCount,
+                COALESCE(SUM(CASE WHEN pa.status = 0 THEN 1 ELSE 0 END), 0) AS pendingCount,
+                COALESCE(SUM(CASE WHEN pa.status = 1 THEN 1 ELSE 0 END), 0) AS approvedCount,
+                COALESCE(SUM(CASE WHEN pa.status = 2 THEN 1 ELSE 0 END), 0) AS rejectedCount,
+                p.update_time
+            FROM project_info p
+            LEFT JOIN project_achievement pa ON pa.project_id = p.id AND pa.del_flag = 0
+            LEFT JOIN sys_user u ON u.id = p.leader_id
+            WHERE p.del_flag = 0 AND p.leader_id = #{userId}
+            GROUP BY p.id
+            UNION ALL
+            SELECT
+                p.id AS projectId,
+                p.project_name AS projectName,
+                p.leader_id AS leaderId,
+                u.real_name AS leaderName,
+                COALESCE(COUNT(DISTINCT pa.id), 0) AS achievementCount,
+                COALESCE(SUM(CASE WHEN pa.status = 0 THEN 1 ELSE 0 END), 0) AS pendingCount,
+                COALESCE(SUM(CASE WHEN pa.status = 1 THEN 1 ELSE 0 END), 0) AS approvedCount,
+                COALESCE(SUM(CASE WHEN pa.status = 2 THEN 1 ELSE 0 END), 0) AS rejectedCount,
+                p.update_time
+            FROM project_info p
+            LEFT JOIN project_achievement pa ON pa.project_id = p.id AND pa.del_flag = 0
+            LEFT JOIN sys_user u ON u.id = p.leader_id
+            JOIN project_member pm ON pm.project_id = p.id AND pm.del_flag = 0
+            WHERE p.del_flag = 0 AND pm.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId})
+            GROUP BY p.id
+        ) AS combined
+        ORDER BY update_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 统计某人负责或参与的项目数（用于分页）-->
+    <select id="countProjectsForAchievementStatsByUserAll" resultType="java.lang.Long" parameterType="long">
+        SELECT COUNT(DISTINCT project_id) FROM (
+            SELECT p.id AS project_id
+            FROM project_info p
+            WHERE p.del_flag = 0 AND p.leader_id = #{userId}
+            UNION
+            SELECT p.id AS project_id
+            FROM project_info p
+            JOIN project_member pm ON pm.project_id = p.id AND pm.del_flag = 0
+            WHERE p.del_flag = 0 AND pm.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId})
+        ) AS projects
+    </select>
+
+    <!-- 分页查询：某人负责的项目成果统计 -->
+    <select id="selectProjectsWithAchievementStatsByLeader" resultType="com.acha.project.model.vo.ProjectAchievementStatVO" parameterType="long">
+        SELECT
+            p.id AS projectId,
+            p.project_name AS projectName,
+            p.leader_id AS leaderId,
+            u.real_name AS leaderName,
+            COALESCE(COUNT(pa.id), 0) AS achievementCount,
+            COALESCE(SUM(CASE WHEN pa.status = 0 THEN 1 ELSE 0 END), 0) AS pendingCount,
+            COALESCE(SUM(CASE WHEN pa.status = 1 THEN 1 ELSE 0 END), 0) AS approvedCount,
+            COALESCE(SUM(CASE WHEN pa.status = 2 THEN 1 ELSE 0 END), 0) AS rejectedCount
+        FROM project_info p
+        LEFT JOIN project_achievement pa ON pa.project_id = p.id AND pa.del_flag = 0
+        LEFT JOIN sys_user u ON u.id = p.leader_id
+        WHERE p.del_flag = 0 AND p.leader_id = #{userId}
+        GROUP BY p.id
+        ORDER BY p.update_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 统计某人负责的项目数（用于分页） -->
+    <select id="countProjectsForAchievementStatsByLeader" resultType="java.lang.Long" parameterType="long">
+        SELECT COUNT(*)
+        FROM project_info
+        WHERE del_flag = 0 AND leader_id = #{userId}
+    </select>
+
+    <!-- 分页查询：某人作为成员但非负责人的项目成果统计 -->
+    <select id="selectProjectsWithAchievementStatsByMember" resultType="com.acha.project.model.vo.ProjectAchievementStatVO" parameterType="long">
+        SELECT
+            p.id AS projectId,
+            p.project_name AS projectName,
+            p.leader_id AS leaderId,
+            u.real_name AS leaderName,
+            COALESCE(COUNT(pa.id), 0) AS achievementCount,
+            COALESCE(SUM(CASE WHEN pa.status = 0 THEN 1 ELSE 0 END), 0) AS pendingCount,
+            COALESCE(SUM(CASE WHEN pa.status = 1 THEN 1 ELSE 0 END), 0) AS approvedCount,
+            COALESCE(SUM(CASE WHEN pa.status = 2 THEN 1 ELSE 0 END), 0) AS rejectedCount
+        FROM project_info p
+        LEFT JOIN project_achievement pa ON pa.project_id = p.id AND pa.del_flag = 0
+        LEFT JOIN sys_user u ON u.id = p.leader_id
+        JOIN project_member pm ON pm.project_id = p.id AND pm.del_flag = 0
+        WHERE p.del_flag = 0 AND pm.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId})
+        GROUP BY p.id
+        ORDER BY p.update_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 统计某人作为成员但非负责人的项目数（用于分页） -->
+    <select id="countProjectsForAchievementStatsByMember" resultType="java.lang.Long" parameterType="long">
+        SELECT COUNT(DISTINCT p.id)
+        FROM project_info p
+        JOIN project_member pm ON pm.project_id = p.id AND pm.del_flag = 0
+        WHERE p.del_flag = 0 AND pm.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId})
+    </select>
+
+    <!-- ============================================ -->
+    <!-- 成果流水查询模块 SQL -->
+    <!-- ============================================ -->
+
+    <!-- 管理员：全局成果流水分页查询（条件筛选） -->
+    <select id="selectAchievementFlowAll" resultType="com.acha.project.model.vo.ProjectAchievementVO">
+        <bind name="dto" value="queryDTO"/>
+        SELECT
+            pa.id,
+            pa.project_id AS projectId,
+            pi.project_name AS projectName,
+            pa.submitter_id AS submitterId,
+            u.real_name AS submitterName,
+            pa.title,
+            pa.achievement_type AS achievementType,
+            pa.quality_grade AS qualityGrade,
+            pa.file_url AS fileUrl,
+            pa.status,
+            pa.create_time AS createTime,
+            (SELECT remark 
+             FROM project_audit_log 
+             WHERE module_type = 3 AND business_id = pa.id 
+             ORDER BY create_time DESC 
+             LIMIT 1) AS auditRemark
+        FROM project_achievement pa
+        LEFT JOIN sys_user u ON pa.submitter_id = u.id
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        WHERE pa.del_flag = 0
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.status != null">
+            AND pa.status = #{dto.status}
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
+        ORDER BY pa.create_time DESC
+        LIMIT #{dto.limit} OFFSET #{dto.offset}
+    </select>
+
+    <!-- 统计全局成果流水总数（用于分页） -->
+    <select id="countAchievementFlowAll" resultType="java.lang.Long">
+        <bind name="dto" value="queryDTO"/>
+        SELECT COUNT(*)
+        FROM project_achievement pa
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        WHERE pa.del_flag = 0
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.status != null">
+            AND pa.status = #{dto.status}
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
+    </select>
+
+    <!-- 用户：成果流水分页查询（自己负责/参与的项目 + 自己的成果提交） -->
+    <select id="selectAchievementFlowByUser" resultType="com.acha.project.model.vo.ProjectAchievementVO">
+        <bind name="dto" value="queryDTO"/>
+        SELECT
+            pa.id,
+            pa.project_id AS projectId,
+            pi.project_name AS projectName,
+            pa.submitter_id AS submitterId,
+            u.real_name AS submitterName,
+            pa.title,
+            pa.achievement_type AS achievementType,
+            pa.quality_grade AS qualityGrade,
+            pa.file_url AS fileUrl,
+            pa.status,
+            pa.create_time AS createTime,
+            (SELECT remark 
+             FROM project_audit_log 
+             WHERE module_type = 3 AND business_id = pa.id 
+             ORDER BY create_time DESC 
+             LIMIT 1) AS auditRemark
+        FROM project_achievement pa
+        LEFT JOIN sys_user u ON pa.submitter_id = u.id
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        WHERE pa.del_flag = 0
+        AND (
+            pa.project_id IN (
+                SELECT DISTINCT pi.id
+                FROM project_info pi
+                LEFT JOIN project_member pm ON pm.project_id = pi.id AND pm.del_flag = 0
+                WHERE pi.del_flag = 0 AND (pi.leader_id = #{userId} OR pm.user_id = #{userId})
+            )
+            OR pa.submitter_id = #{userId}
+        )
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.status != null">
+            AND pa.status = #{dto.status}
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
+        ORDER BY pa.create_time DESC
+        LIMIT #{dto.limit} OFFSET #{dto.offset}
+    </select>
+
+    <!-- 统计用户成果流水总数（用于分页） -->
+    <select id="countAchievementFlowByUser" resultType="java.lang.Long" parameterType="long">
+        <bind name="dto" value="queryDTO"/>
+        SELECT COUNT(*)
+        FROM project_achievement pa
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        WHERE pa.del_flag = 0
+        AND (
+            pa.project_id IN (
+                SELECT DISTINCT pi.id
+                FROM project_info pi
+                LEFT JOIN project_member pm ON pm.project_id = pi.id AND pm.del_flag = 0
+                WHERE pi.del_flag = 0 AND (pi.leader_id = #{userId} OR pm.user_id = #{userId})
+            )
+            OR pa.submitter_id = #{userId}
+        )
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.status != null">
+            AND pa.status = #{dto.status}
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
+    </select>
+
+    <!-- ============================================ -->
+    <!-- 用户成果查询模块 SQL -->
+    <!-- ============================================ -->
+
+    <!-- 查询：某人提交的所有成果（包含所有状态，分页+过滤） -->
+    <select id="selectMyAllAchievements" resultType="com.acha.project.model.vo.AchievementDetailVO">
+        <bind name="dto" value="queryDTO"/>
+        SELECT
+            pa.id,
+            pa.project_id AS projectId,
+            pi.project_name AS projectName,
+            pi.leader_id AS leaderId,
+            u1.real_name AS leaderName,
+            pa.submitter_id AS submitterId,
+            u2.real_name AS submitterName,
+            pa.title,
+            pa.achievement_type AS achievementType,
+            pa.quality_grade AS qualityGrade,
+            pa.file_url AS fileUrl,
+            pa.status,
+            pa.create_time AS createTime,
+            (SELECT remark 
+             FROM project_audit_log 
+             WHERE module_type = 3 AND business_id = pa.id 
+             ORDER BY create_time DESC 
+             LIMIT 1) AS auditRemark,
+            pa.update_time AS updateTime
+        FROM project_achievement pa
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        LEFT JOIN sys_user u1 ON pi.leader_id = u1.id
+        LEFT JOIN sys_user u2 ON pa.submitter_id = u2.id
+        WHERE pa.del_flag = 0 
+        AND pa.submitter_id = #{userId}
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
+        ORDER BY pa.create_time DESC
+        LIMIT #{dto.limit} OFFSET #{dto.offset}
+    </select>
+
+    <!-- 统计：某人提交的所有成果总数（包含所有状态） -->
+    <select id="countMyAllAchievements" resultType="java.lang.Long">
+        <bind name="dto" value="queryDTO"/>
+        SELECT COUNT(*)
+        FROM project_achievement pa
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        WHERE pa.del_flag = 0 
+        AND pa.submitter_id = #{userId}
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
+    </select>
+
+    <!-- 查询：某人参与或主导的项目中的成果（分页+过滤，可选包含自己的提交） -->
+    <select id="selectProjectAchievementsByUser" resultType="com.acha.project.model.vo.AchievementDetailVO">
+        <bind name="dto" value="queryDTO"/>
+        SELECT
+            pa.id,
+            pa.project_id AS projectId,
+            pi.project_name AS projectName,
+            pi.leader_id AS leaderId,
+            u1.real_name AS leaderName,
+            pa.submitter_id AS submitterId,
+            u2.real_name AS submitterName,
+            pa.title,
+            pa.achievement_type AS achievementType,
+            pa.quality_grade AS qualityGrade,
+            pa.file_url AS fileUrl,
+            pa.status,
+            pa.create_time AS createTime,
+            (SELECT remark 
+             FROM project_audit_log 
+             WHERE module_type = 3 AND business_id = pa.id 
+             ORDER BY create_time DESC 
+             LIMIT 1) AS auditRemark,
+            pa.update_time AS updateTime
+        FROM project_achievement pa
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        LEFT JOIN sys_user u1 ON pi.leader_id = u1.id
+        LEFT JOIN sys_user u2 ON pa.submitter_id = u2.id
+        WHERE pa.del_flag = 0 
+        AND pa.project_id IN (
+            SELECT DISTINCT pi.id
+            FROM project_info pi
+            LEFT JOIN project_member pm ON pm.project_id = pi.id AND pm.del_flag = 0
+            WHERE pi.del_flag = 0 AND (pi.leader_id = #{userId} OR pm.user_id = #{userId})
+        )
+        <if test="dto.includeSelf != null and dto.includeSelf == false">
+            AND pa.submitter_id != #{userId}
+        </if>
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
+        ORDER BY pa.create_time DESC
+        LIMIT #{dto.limit} OFFSET #{dto.offset}
+    </select>
+
+    <!-- 统计：某人参与或主导的项目中的成果总数 -->
+    <select id="countProjectAchievementsByUser" resultType="java.lang.Long">
+        <bind name="dto" value="queryDTO"/>
+        SELECT COUNT(*)
+        FROM project_achievement pa
+        LEFT JOIN project_info pi ON pa.project_id = pi.id
+        WHERE pa.del_flag = 0 
+        AND pa.project_id IN (
+            SELECT DISTINCT pi.id
+            FROM project_info pi
+            LEFT JOIN project_member pm ON pm.project_id = pi.id AND pm.del_flag = 0
+            WHERE pi.del_flag = 0 AND (pi.leader_id = #{userId} OR pm.user_id = #{userId})
+        )
+        <if test="dto.includeSelf != null and dto.includeSelf == false">
+            AND pa.submitter_id != #{userId}
+        </if>
+        <if test="dto.title != null and dto.title != ''">
+            AND pa.title LIKE CONCAT('%', #{dto.title}, '%')
+        </if>
+        <if test="dto.achievementType != null and dto.achievementType != ''">
+            AND pa.achievement_type = #{dto.achievementType}
+        </if>
+        <if test="dto.projectName != null and dto.projectName != ''">
+            AND pi.project_name LIKE CONCAT('%', #{dto.projectName}, '%')
+        </if>
+        <if test="dto.startDate != null and dto.startDate != ''">
+            AND DATE(pa.create_time) >= #{dto.startDate}
+        </if>
+        <if test="dto.endDate != null and dto.endDate != ''">
+            AND DATE(pa.create_time) &lt;= #{dto.endDate}
+        </if>
     </select>
 
 </mapper>

@@ -3,6 +3,7 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.acha.project.mapper.StatisticsMapper">
 
+    <!-- 获取系统概览统计数据（包括项目、用户、资金、成果等） -->
     <select id="getOverviewStatistic" resultType="com.acha.project.model.vo.statistics.OverviewVO">
         SELECT
             (SELECT COUNT(*) FROM project_info WHERE del_flag = 0
@@ -87,12 +88,13 @@
             ) AS achievementPendingCount
     </select>
 
+    <!-- 按日期统计资金趨势（待审/已批数量和金额） -->
     <select id="getFundTrend" resultType="com.acha.project.model.vo.statistics.FundTrendVO">
         SELECT
             DATE_FORMAT(create_time, '%Y-%m-%d') AS date,
             SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) AS pendingCount,
             SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS approvedCount,
-            IFNULL(SUM(CASE WHEN status = 0 THEN amount ELSE 0 END), 0) AS pendingAmount,
+            IFNULL(SUM(amount), 0) AS pendingAmount,
             IFNULL(SUM(CASE WHEN status = 1 THEN amount ELSE 0 END), 0) AS approvedAmount
         FROM project_fund_record
         WHERE del_flag = 0
@@ -107,6 +109,7 @@
         ORDER BY date ASC
     </select>
 
+    <!-- 按日期统计成果趨势（按状态分类统计） -->
     <select id="getAchievementTrend" resultType="com.acha.project.model.vo.statistics.AchievementTrendVO">
         SELECT
             DATE_FORMAT(create_time, '%Y-%m-%d') AS date,

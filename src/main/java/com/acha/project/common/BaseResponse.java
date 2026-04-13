@@ -10,9 +10,9 @@ import java.io.Serializable;
 @Data
 public class BaseResponse<T> implements Serializable {
 
-    private int code;      // 状态码 (比如 200 表示成功，400 表示失败)
-    private T data;        // 数据 (真正的返回值，比如用户ID)
-    private String message;// 消息 (比如 "注册成功")
+    private int code;      // 状态码 
+    private T data;        // 数据 
+    private String message;// 消息 
 
     public BaseResponse(int code, T data, String message) {
         this.code = code;

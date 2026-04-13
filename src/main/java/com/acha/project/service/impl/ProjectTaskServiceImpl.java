@@ -29,6 +29,10 @@ public class ProjectTaskServiceImpl extends ServiceImpl<ProjectTaskMapper, Proje
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    /**
+     * 派发任务
+     * @param request 任务派发请求参数
+     */
     public void assignTask(ProjectTaskAssignRequestDTO request) {
         // 1. 获取当前登录用户（派发人）
         if (UserContext.get() == null || UserContext.get().getId() == null) {
@@ -40,6 +44,11 @@ public class ProjectTaskServiceImpl extends ServiceImpl<ProjectTaskMapper, Proje
         ProjectInfo project = projectInfoMapper.getProjectById(request.getProjectId());
         if (project == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "关联的项目不存在");
+        }
+
+        // 2.5 仅执行中项目可派发任务，已结题(3)或其他状态禁止派发
+        if (!Integer.valueOf(1).equals(project.getStatus())) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "仅执行中项目可派发任务");
         }
 
         // 3. 校验权限：只有项目负责人可以派发任务 (可选，根据需求严格程度)
@@ -65,6 +74,10 @@ public class ProjectTaskServiceImpl extends ServiceImpl<ProjectTaskMapper, Proje
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    /**
+     * 更新任务状态
+     * @param request 任务状态更新请求参数
+     */
     public void updateTaskStatus(TaskStatusUpdateRequestDTO request) {
         if (UserContext.get() == null || UserContext.get().getId() == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
@@ -89,6 +102,11 @@ public class ProjectTaskServiceImpl extends ServiceImpl<ProjectTaskMapper, Proje
     }
 
     @Override
+    /**
+     * 查询项目任务列表
+     * @param projectId 项目 ID
+     * @return 任务列表
+     */
     public java.util.List<ProjectTaskVO> listTasksByProjectId(Long projectId) {
         if (projectId == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "项目ID不能为空");

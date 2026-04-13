@@ -24,6 +24,7 @@
         )
     </insert>
 
+    <!-- 统计审批流水总数（支持按用户权限过滲） -->
     <select id="countAuditLogs" resultType="java.lang.Long">
         SELECT COUNT(*)
         FROM project_audit_log al
@@ -57,6 +58,7 @@
         </if>
     </select>
 
+    <!-- 分页查询审批流水列表（含操作人姓名和审查状态判断） -->
     <select id="listAuditLogsByPage" resultType="com.acha.project.model.vo.project.audit.ProjectAuditLogVO">
         SELECT
             al.action,

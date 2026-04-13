@@ -28,6 +28,11 @@ public class ProjectAuditLogController {
         this.projectAuditLogService = projectAuditLogService;
     }
 
+    /**
+     * 分页查询审批日志
+     * @param requestDTO 包含项目ID、模块类型、分页参数等
+     * @return 返回审批日志分页列表
+     */
     @GetMapping("/list")
     @Operation(summary = "分页查询审批日志", description = "按 projectId + moduleType 查询，默认按 createTime 倒序")
     public BaseResponse<Page<ProjectAuditLogVO>> listAuditLogs(@Validated ProjectAuditLogQueryRequestDTO requestDTO) {

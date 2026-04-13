@@ -3,25 +3,29 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.acha.project.mapper.ProjectFundRecordMapper">
 
+    <!-- 新增资金报销申请 -->
     <insert id="insertFundRecord" useGeneratedKeys="true" keyProperty="id">     
         INSERT INTO project_fund_record (
-            project_id, applicant_id, amount, usage_desc, status, del_flag, create_time, update_time
+            project_id, applicant_id, amount, fund_type, usage_desc,receipt_urls, status, del_flag, create_time, update_time
         ) VALUES (
-            #{projectId}, #{applicantId}, #{amount}, #{usageDesc}, #{status}, 0, NOW(), NOW()
+            #{projectId}, #{applicantId}, #{amount}, #{fundType}, #{usageDesc}, #{receiptUrls}, #{status}, 0, NOW(), NOW()
         )
     </insert>
 
+    <!-- 根据ID获取资金报销申请详情 -->
     <select id="getFundRecordById" resultType="com.acha.project.model.entity.ProjectFundRecord">
         SELECT * FROM project_fund_record
         WHERE id = #{id} AND del_flag = 0
     </select>
 
+    <!-- 更新资金报销申请状态 -->
     <update id="updateFundRecordStatus">
         UPDATE project_fund_record
         SET status = #{status}, update_time = NOW()
         WHERE id = #{id} AND del_flag = 0
     </update>
 
+    <!-- 根据资金申请ID获取项目负责人 ID -->
     <select id="getProjectLeaderIdByFundId" resultType="java.lang.Long">        
         SELECT pi.leader_id
         FROM project_info pi
@@ -29,6 +33,7 @@
         WHERE pf.id = #{fundId} AND pf.del_flag = 0
     </select>
 
+    <!-- 统计项目资金申请总数 -->
     <select id="countFunds" resultType="java.lang.Long">
         SELECT COUNT(*)
         FROM project_fund_record f
@@ -38,11 +43,15 @@
         </if>
     </select>
 
+    <!-- 分页查询项目资金申请列表（含申请人姓名和最新审核备注） -->
     <select id="listFundsByPage" resultType="com.acha.project.model.vo.project.fund.FundVO">
         SELECT 
             f.id,
             f.project_id AS projectId,
+            p.project_name AS projectName,
+            f.fund_type AS fundType,
             f.usage_desc AS usageDesc,
+            f.receipt_urls AS receiptUrls,
             f.amount,
             f.applicant_id AS applicantId,
             f.status,
@@ -51,6 +60,7 @@
             (SELECT remark FROM project_audit_log al WHERE al.business_id = f.id AND al.module_type = 2 AND al.action != '提交报销申请' ORDER BY al.create_time DESC LIMIT 1) AS auditRemark
         FROM project_fund_record f
         LEFT JOIN sys_user u ON f.applicant_id = u.id
+        LEFT JOIN project_info p ON f.project_id = p.id
         WHERE f.project_id = #{projectId} AND f.del_flag = 0
         <if test="requestDTO != null and requestDTO.status != null">
             AND f.status = #{requestDTO.status}
@@ -76,6 +86,281 @@
             </otherwise>
         </choose>
         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 统计所有已批准资金按类型汇总 -->
+    <select id="sumApprovedGroupAll" resultType="java.util.HashMap">
+            SELECT COALESCE(sc.config_label, f.fund_type) AS name, SUM(f.amount) AS value
+            FROM project_fund_record f
+            LEFT JOIN sys_config sc ON sc.config_value = f.fund_type AND sc.config_key = 'fund_type'
+            WHERE f.status = 1 AND f.del_flag = 0
+            GROUP BY COALESCE(sc.config_label, f.fund_type)
+    </select>
+
+    <!-- 统计指定负责人项目的已批准资金按类型汇总 -->
+    <select id="sumApprovedGroupByLeader" resultType="java.util.HashMap" parameterType="long">
+        SELECT COALESCE(sc.config_label, f.fund_type) AS name, SUM(f.amount) AS value
+        FROM project_fund_record f
+        LEFT JOIN sys_config sc ON sc.config_value = f.fund_type AND sc.config_key = 'fund_type'
+        JOIN project_info pi ON pi.id = f.project_id AND pi.leader_id = #{userId}
+        WHERE f.status = 1 AND f.del_flag = 0
+        GROUP BY COALESCE(sc.config_label, f.fund_type)
+    </select>
+
+    <!-- 统计用户作为成员的项目已批准资金按类型汇总 -->
+    <select id="sumApprovedGroupByMember" resultType="java.util.HashMap" parameterType="long">
+        SELECT COALESCE(sc.config_label, f.fund_type) AS name, SUM(f.amount) AS value
+        FROM project_fund_record f
+        LEFT JOIN sys_config sc ON sc.config_value = f.fund_type AND sc.config_key = 'fund_type'
+        JOIN project_member m ON m.project_id = f.project_id AND m.user_id = #{userId} AND m.del_flag = 0
+        JOIN project_info pi ON pi.id = f.project_id AND (pi.leader_id IS NULL OR pi.leader_id != #{userId})
+        WHERE f.status = 1 AND f.del_flag = 0
+        GROUP BY COALESCE(sc.config_label, f.fund_type)
+    </select>
+
+    <!-- 统计用户全部相关项目的已批准资金按类型汇总 -->
+    <select id="sumApprovedGroupByUserAll" resultType="java.util.HashMap" parameterType="long">
+        SELECT COALESCE(sc.config_label, f.fund_type) AS name, SUM(f.amount) AS value
+        FROM project_fund_record f
+        LEFT JOIN sys_config sc ON sc.config_value = f.fund_type AND sc.config_key = 'fund_type'
+        WHERE f.status = 1 AND f.del_flag = 0
+        AND (
+            (SELECT pi.leader_id FROM project_info pi WHERE pi.id = f.project_id) = #{userId}
+            OR EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = f.project_id AND m.user_id = #{userId} AND m.del_flag = 0)
+        )
+        GROUP BY COALESCE(sc.config_label, f.fund_type)
+    </select>
+
+    <!-- 查询所有项目资金统计（项目预算、待审、已批准等） -->
+    <select id="selectProjectsAll" resultType="com.acha.project.model.vo.ProjectFundProjectVO">
+        SELECT
+            p.id AS projectId,
+            p.project_name AS projectName,
+            p.leader_id AS leaderId,
+            u.real_name AS leaderName,
+            p.budget AS totalBudget,
+            COALESCE(SUM(CASE WHEN f.status = 0 THEN 1 ELSE 0 END),0) AS pendingCount,
+            COALESCE(SUM(CASE WHEN f.status = 0 THEN f.amount ELSE 0 END),0) AS pendingAmount,
+            COALESCE(SUM(CASE WHEN f.status = 1 THEN f.amount ELSE 0 END),0) AS approvedAmount,
+            p.balance AS availableAmount
+        FROM project_info p
+        LEFT JOIN project_fund_record f ON f.project_id = p.id AND f.del_flag = 0
+        LEFT JOIN sys_user u ON u.id = p.leader_id
+        WHERE p.del_flag = 0
+        <if test="keyword != null and keyword.trim() != ''">
+            AND (p.project_name LIKE CONCAT('%', #{keyword}, '%') OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        GROUP BY p.id
+        ORDER BY p.update_time DESC
+    </select>
+
+    <!-- 查询用户相关项目的资金统计（负责或参与） -->
+    <select id="selectProjectsByUserAll" resultType="com.acha.project.model.vo.ProjectFundProjectVO" parameterType="map">
+        SELECT
+            p.id AS projectId,
+            p.project_name AS projectName,
+            p.leader_id AS leaderId,
+            u.real_name AS leaderName,
+            p.budget AS totalBudget,
+            COALESCE(SUM(CASE WHEN f.status = 0 THEN 1 ELSE 0 END),0) AS pendingCount,
+            COALESCE(SUM(CASE WHEN f.status = 0 THEN f.amount ELSE 0 END),0) AS pendingAmount,
+            COALESCE(SUM(CASE WHEN f.status = 1 THEN f.amount ELSE 0 END),0) AS approvedAmount,
+            p.balance AS availableAmount
+        FROM project_info p
+        LEFT JOIN project_fund_record f ON f.project_id = p.id AND f.del_flag = 0
+        LEFT JOIN sys_user u ON u.id = p.leader_id
+        WHERE p.del_flag = 0
+        AND (
+            p.leader_id = #{userId}
+            OR EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = p.id AND m.user_id = #{userId} AND m.del_flag = 0)
+        )
+        <if test="keyword != null and keyword.trim() != ''">
+            AND (p.project_name LIKE CONCAT('%', #{keyword}, '%') OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        GROUP BY p.id
+        ORDER BY p.update_time DESC
+    </select>
+
+    <!-- 查询用户负责的项目资金统计 -->
+    <select id="selectProjectsByLeader" resultType="com.acha.project.model.vo.ProjectFundProjectVO" parameterType="map">
+        SELECT
+            p.id AS projectId,
+            p.project_name AS projectName,
+            p.leader_id AS leaderId,
+            u.real_name AS leaderName,
+            p.budget AS totalBudget,
+            COALESCE(SUM(CASE WHEN f.status = 0 THEN 1 ELSE 0 END),0) AS pendingCount,
+            COALESCE(SUM(CASE WHEN f.status = 0 THEN f.amount ELSE 0 END),0) AS pendingAmount,
+            COALESCE(SUM(CASE WHEN f.status = 1 THEN f.amount ELSE 0 END),0) AS approvedAmount,
+            p.balance AS availableAmount
+        FROM project_info p
+        LEFT JOIN project_fund_record f ON f.project_id = p.id AND f.del_flag = 0
+        LEFT JOIN sys_user u ON u.id = p.leader_id
+        WHERE p.del_flag = 0
+        AND p.leader_id = #{userId}
+        <if test="keyword != null and keyword.trim() != ''">
+            AND (p.project_name LIKE CONCAT('%', #{keyword}, '%') OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        GROUP BY p.id
+        ORDER BY p.update_time DESC
+    </select>
+
+        <!-- 查询用户作为成员的项目资金统计 -->
+        <select id="selectProjectsByMember" resultType="com.acha.project.model.vo.ProjectFundProjectVO" parameterType="map">
+            SELECT
+                p.id AS projectId,
+                p.project_name AS projectName,
+                p.leader_id AS leaderId,
+                u.real_name AS leaderName,
+                p.budget AS totalBudget,
+                COALESCE(SUM(CASE WHEN f.status = 0 THEN 1 ELSE 0 END),0) AS pendingCount,
+                COALESCE(SUM(CASE WHEN f.status = 0 THEN f.amount ELSE 0 END),0) AS pendingAmount,
+                COALESCE(SUM(CASE WHEN f.status = 1 THEN f.amount ELSE 0 END),0) AS approvedAmount,
+                p.balance AS availableAmount
+            FROM project_info p
+            LEFT JOIN project_fund_record f ON f.project_id = p.id AND f.del_flag = 0
+            LEFT JOIN sys_user u ON u.id = p.leader_id
+            WHERE p.del_flag = 0
+            AND EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = p.id AND m.user_id = #{userId} AND m.del_flag = 0)
+            AND (p.leader_id IS NULL OR p.leader_id != #{userId})
+            <if test="keyword != null and keyword.trim() != ''">
+                AND (p.project_name LIKE CONCAT('%', #{keyword}, '%') OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            GROUP BY p.id
+            ORDER BY p.update_time DESC
+        </select>
+
+        <!-- 获取系统全局资金统计汇总 -->
+        <select id="summaryAll" resultType="java.util.HashMap">
+            SELECT
+                (SELECT COUNT(*) FROM project_info pi WHERE pi.del_flag = 0) AS projectCount,
+                (SELECT COALESCE(SUM(pi.budget),0) FROM project_info pi WHERE pi.del_flag = 0) AS totalBudget,
+                (SELECT COUNT(*) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0) AS pendingCount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0) AS pendingAmount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 1 AND f.del_flag = 0) AS approvedAmount
+        </select>
+
+        <!-- 获取用户全部项目的资金统计汇总 -->
+        <select id="summaryByUserAll" resultType="java.util.HashMap" parameterType="long">
+            SELECT
+                (SELECT COUNT(DISTINCT p.id) FROM project_info p LEFT JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND (p.leader_id = #{userId} OR m.user_id = #{userId})) AS projectCount,
+                (SELECT COALESCE(SUM(p.budget),0) FROM project_info p LEFT JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND (p.leader_id = #{userId} OR m.user_id = #{userId})) AS totalBudget,
+                (SELECT COUNT(*) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0 AND (f.project_id IN (SELECT p.id FROM project_info p LEFT JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND (p.leader_id = #{userId} OR m.user_id = #{userId})))) AS pendingCount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0 AND (f.project_id IN (SELECT p.id FROM project_info p LEFT JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND (p.leader_id = #{userId} OR m.user_id = #{userId})))) AS pendingAmount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 1 AND f.del_flag = 0 AND (f.project_id IN (SELECT p.id FROM project_info p LEFT JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND (p.leader_id = #{userId} OR m.user_id = #{userId})))) AS approvedAmount
+        </select>
+
+        <!-- 获取用户负责项目的资金统计汇总 -->
+        <select id="summaryByLeader" resultType="java.util.HashMap" parameterType="long">
+            SELECT
+                (SELECT COUNT(*) FROM project_info p WHERE p.del_flag = 0 AND p.leader_id = #{userId}) AS projectCount,
+                (SELECT COALESCE(SUM(p.budget),0) FROM project_info p WHERE p.del_flag = 0 AND p.leader_id = #{userId}) AS totalBudget,
+                (SELECT COUNT(*) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0 AND f.project_id IN (SELECT p.id FROM project_info p WHERE p.del_flag = 0 AND p.leader_id = #{userId})) AS pendingCount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0 AND f.project_id IN (SELECT p.id FROM project_info p WHERE p.del_flag = 0 AND p.leader_id = #{userId})) AS pendingAmount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 1 AND f.del_flag = 0 AND f.project_id IN (SELECT p.id FROM project_info p WHERE p.del_flag = 0 AND p.leader_id = #{userId})) AS approvedAmount
+        </select>
+
+        <!-- 获取用户成员项目的资金统计汇总 -->
+        <select id="summaryByMember" resultType="java.util.HashMap" parameterType="long">
+            SELECT
+                (SELECT COUNT(DISTINCT p.id) FROM project_info p JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND m.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId})) AS projectCount,
+                (SELECT COALESCE(SUM(p.budget),0) FROM project_info p JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND m.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId})) AS totalBudget,
+                (SELECT COUNT(*) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0 AND f.project_id IN (SELECT p.id FROM project_info p JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND m.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId}))) AS pendingCount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 0 AND f.del_flag = 0 AND f.project_id IN (SELECT p.id FROM project_info p JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND m.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId}))) AS pendingAmount,
+                (SELECT COALESCE(SUM(f.amount),0) FROM project_fund_record f WHERE f.status = 1 AND f.del_flag = 0 AND f.project_id IN (SELECT p.id FROM project_info p JOIN project_member m ON m.project_id = p.id AND m.del_flag = 0 WHERE p.del_flag = 0 AND m.user_id = #{userId} AND (p.leader_id IS NULL OR p.leader_id != #{userId}))) AS approvedAmount
+        </select>
+
+
+                <!-- 科学管理员/财务管理员：全量站位绋水查询、稼核查询 -->
+        <!-- 管理员：全量绋水 -->
+        <select id="selectFundFlowAll" resultType="com.acha.project.model.vo.project.fund.FundVO">
+            SELECT 
+                f.id,
+                f.project_id AS projectId,
+                p.project_name AS projectName,
+                f.fund_type AS fundType,
+                f.usage_desc AS usageDesc,
+                f.receipt_urls AS receiptUrls,
+                f.amount,
+                f.applicant_id AS applicantId,
+                f.status,
+                f.create_time AS createTime,
+                u.real_name AS applicantName,
+                (SELECT remark FROM project_audit_log al WHERE al.business_id = f.id AND al.module_type = 2 AND al.action != '提交报销申请' ORDER BY al.create_time DESC LIMIT 1) AS auditRemark
+            FROM project_fund_record f
+            LEFT JOIN sys_user u ON f.applicant_id = u.id
+            LEFT JOIN project_info p ON f.project_id = p.id
+            WHERE f.del_flag = 0
+            <if test="projectName != null and projectName.trim() != ''">
+                AND p.project_name LIKE CONCAT('%', #{projectName}, '%')
+            </if>
+            <if test="fundType != null and fundType.trim() != ''">
+                AND f.fund_type = #{fundType}
+            </if>
+            <if test="status != null">
+                AND f.status = #{status}
+            </if>
+            <if test="startDate != null and startDate.trim() != ''">
+                AND DATE(f.create_time) >= #{startDate}
+            </if>
+            <if test="endDate != null and endDate.trim() != ''">
+                AND DATE(f.create_time) &lt;= #{endDate}
+            </if>
+            ORDER BY f.create_time DESC
+        </select>
+    
+        <!-- 普通用户：自己负责的项目 + 自己作为成员的项目 + 自己的申请 -->
+    <select id="selectFundFlowByUser" resultType="com.acha.project.model.vo.project.fund.FundVO">
+        SELECT 
+            f.id,
+            f.project_id AS projectId,
+            p.project_name AS projectName,
+            f.fund_type AS fundType,
+            f.usage_desc AS usageDesc,
+            f.receipt_urls AS receiptUrls,
+            f.amount,
+            f.applicant_id AS applicantId,
+            f.status,
+            f.create_time AS createTime,
+            u.real_name AS applicantName,
+            (SELECT remark FROM project_audit_log al WHERE al.business_id = f.id AND al.module_type = 2 AND al.action != '提交报销申请' ORDER BY al.create_time DESC LIMIT 1) AS auditRemark
+        FROM project_fund_record f
+        LEFT JOIN sys_user u ON f.applicant_id = u.id
+        LEFT JOIN project_info p ON f.project_id = p.id
+        WHERE f.del_flag = 0
+        AND (p.leader_id = #{userId} OR f.applicant_id = #{userId} OR EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = f.project_id AND m.user_id = #{userId} AND m.del_flag = 0))
+        <if test="projectName != null and projectName.trim() != ''">
+            AND p.project_name LIKE CONCAT('%', #{projectName}, '%')
+        </if>
+        <if test="fundType != null and fundType.trim() != ''">
+            AND f.fund_type = #{fundType}
+        </if>
+        <if test="status != null">
+            AND f.status = #{status}
+        </if>
+        <if test="startDate != null and startDate.trim() != ''">
+            AND f.create_time >= CONCAT(#{startDate}, ' 00:00:00')
+        </if>
+        <if test="endDate != null and endDate.trim() != ''">
+            AND f.create_time &lt; DATE_ADD(#{endDate}, INTERVAL 1 DAY)
+        </if>
+        ORDER BY f.create_time DESC
+    </select>
+
+    <!-- 获取项目的预算统计信息 -->
+    <select id="getProjectBudgetInfo" resultType="java.util.HashMap">
+        SELECT 
+            pi.id AS projectId,
+            pi.project_name AS projectName,
+            COALESCE(pi.budget, 0) AS totalBudget,
+            COALESCE(SUM(CASE WHEN pf.status = 1 THEN pf.amount ELSE 0 END), 0) AS approvedAmount,
+            COALESCE(SUM(CASE WHEN pf.status = 0 THEN pf.amount ELSE 0 END), 0) AS pendingAmount,
+            COALESCE(SUM(CASE WHEN pf.status = 2 THEN pf.amount ELSE 0 END), 0) AS rejectedAmount,
+            COALESCE(pi.budget, 0) - COALESCE(SUM(CASE WHEN pf.status = 1 THEN pf.amount ELSE 0 END), 0) AS availableBudget
+        FROM project_info pi
+        LEFT JOIN project_fund_record pf ON pf.project_id = pi.id AND pf.del_flag = 0
+        WHERE pi.id = #{projectId} AND pi.del_flag = 0
+        GROUP BY pi.id
     </select>
 
 </mapper>

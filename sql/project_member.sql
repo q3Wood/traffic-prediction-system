@@ -10,6 +10,7 @@
 -- 表名：project_member (项目团队成员表 - 企业实战版)
 -- 作用：管理项目参与人员，保留退出记录，适配现代 ORM 框架。
 -- ==========================================================
+DROP TABLE IF EXISTS `project_member`;
 CREATE TABLE `project_member` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '独立主键ID',
   `project_id` BIGINT NOT NULL COMMENT '项目ID',

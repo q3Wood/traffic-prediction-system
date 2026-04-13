@@ -3,9 +3,11 @@ package com.acha.project.controller;
 import com.acha.project.common.BaseResponse;
 import com.acha.project.model.dto.user.UserLoginRequestDTO;
 import com.acha.project.model.dto.user.UserRegisterRequestDTO;
+import com.acha.project.model.dto.user.UserDeleteRequestDTO;
 import com.acha.project.model.dto.user.UserUpdateMyRequestDTO;
 import com.acha.project.model.dto.user.UserUpdatePasswordRequestDTO;
 import com.acha.project.model.dto.user.UserUpdateRoleRequestDTO;
+import com.acha.project.model.vo.user.UserBatchRegisterVO;
 import com.acha.project.model.vo.user.UserVO;
 import com.acha.project.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +18,7 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import com.acha.project.model.dto.user.UserQueryRequestDTO;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/user")
@@ -94,6 +97,11 @@ public class UserController {
         return BaseResponse.success(result, "注销成功");
     }
 
+    /**
+     * 修改用户密码
+     * @param request 包含旧密码、新密码等信息
+     * @return 修改是否成功
+     */
     @PostMapping("/update/password")
     @Operation(summary = "修改密码")
     public BaseResponse<Boolean> updatePassword(@RequestBody @Valid UserUpdatePasswordRequestDTO request) {
@@ -119,8 +127,9 @@ public class UserController {
     }
 
     /**
-     * 更新用户角色
-     * 
+     * 修改用户角色
+     * @param request 用户ID、新角色值
+     * @return 修改是否成功
      */
     @PostMapping("/update/role")
     @Operation(summary = "修改用户角色 (管理员)")
@@ -129,6 +138,35 @@ public class UserController {
         return BaseResponse.success(result, "修改角色成功");
     }
 
+    /**
+     * 删除用户
+     * @param request 用户ID
+     * @return 是否删除成功
+     */
+    @PostMapping("/delete")
+    @Operation(summary = "删除用户 (管理员)")
+    public BaseResponse<Boolean> deleteUser(@RequestBody @Valid UserDeleteRequestDTO request) {
+        boolean result = userService.deleteUser(request.getId());
+        return BaseResponse.success(result, "删除用户成功");
+    }
+
+    /**
+     * 管理员批量注册用户
+     * @param file TXT文件，每行一条，格式为 学号,姓名
+     * @return 批量注册的结果统计
+     */
+    @PostMapping("/batch/register")
+    @Operation(summary = "管理员批量注册", description = "上传txt文件，按 学号,姓名 批量生成账号；默认密码=学号")
+    public BaseResponse<UserBatchRegisterVO> batchRegisterByTxt(@RequestPart("file") MultipartFile file) {
+        UserBatchRegisterVO result = userService.batchRegisterByTxt(file);
+        return BaseResponse.success(result, "批量注册完成");
+    }
+
+    /**
+     * 分页获取所有用户列表
+     * @param request 分页与查询条件
+     * @return 用户分页列表
+     */
     @PostMapping("/list")
     @Operation(summary = "分页获取所有用户列表", description = "供管理员管理和普通用户组队搜索使用")
     public BaseResponse<Page<UserVO>> listAllUsers(@RequestBody UserQueryRequestDTO request) {

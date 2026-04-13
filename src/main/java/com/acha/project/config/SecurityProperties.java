@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConfigurationProperties(prefix = "acha.security")
-@Data // 需要 Lombok 生成 Getter/Setter，否则读不到值
+@Data 
 public class SecurityProperties {
     /**
      * JWT 秘钥
@@ -20,5 +20,5 @@ public class SecurityProperties {
     /**
      * Token 过期时间 (小时)
      */
-    private Integer tokenTtlHours = 24; // 给个默认值
+    private Integer tokenTtlHours = 24; 
 }

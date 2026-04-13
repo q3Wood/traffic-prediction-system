@@ -21,4 +21,9 @@ public class UserUpdateMyRequestDTO implements Serializable {
      * 邮箱
      */
     private String email;
+
+    /**
+     * 用户头像 URL
+     */
+    private String avatarUrl;
 }

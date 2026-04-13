@@ -17,7 +17,7 @@ public interface RedisConstant {
     String LOGIN_USER_ID_KEY = "login:userid:";
 
     /**
-     * 默认过期时间 (单位：秒) - 只是备用，具体以 SecurityProperties 为准
+     * 默认过期时间 (单位：秒) 
      */
     Long LOGIN_TOKEN_TTL = 24 * 60 * 60L;
 }

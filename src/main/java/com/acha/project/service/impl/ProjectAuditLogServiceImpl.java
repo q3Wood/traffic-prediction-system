@@ -33,6 +33,11 @@ public class ProjectAuditLogServiceImpl implements ProjectAuditLogService {
     }
 
     @Override
+    /**
+     * 分页查询审批日志
+     * @param requestDTO 包含项目ID、模块类型、分页参数等
+     * @return 审批日志分页列表
+     */
     public Page<ProjectAuditLogVO> pageAuditLogs(ProjectAuditLogQueryRequestDTO requestDTO) {
         if (requestDTO == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "查询参数不能为空");

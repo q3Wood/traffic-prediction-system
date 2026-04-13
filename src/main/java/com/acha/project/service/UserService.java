@@ -3,9 +3,11 @@ package com.acha.project.service;
 import com.acha.project.model.entity.User;
 import com.acha.project.model.dto.user.UserQueryRequestDTO;
 import com.acha.project.model.dto.user.UserUpdateMyRequestDTO;
+import com.acha.project.model.vo.user.UserBatchRegisterVO;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.acha.project.model.vo.user.UserVO;
 import com.baomidou.mybatisplus.extension.service.IService;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 用户服务接口
@@ -71,6 +73,22 @@ public interface UserService extends IService<User> {
      * @return 是否成功
      */
     boolean updateUserRole(Long id, Integer role);
+
+    /**
+     * 删除用户（逻辑删除）
+     *
+     * @param id 用户ID
+     * @return 是否成功
+     */
+    boolean deleteUser(Long id);
+
+    /**
+     * 管理员批量注册用户（txt）
+     *
+     * @param file txt 文件，每行格式：学号,姓名
+     * @return 批量处理结果
+     */
+    UserBatchRegisterVO batchRegisterByTxt(MultipartFile file);
 
     /**
      * 获取所有用户列表 (仅管理员)

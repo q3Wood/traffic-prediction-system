@@ -27,7 +27,14 @@ public class FundApplyRequestDTO implements Serializable {
     @DecimalMin(value = "0.01", message = "报销金额必须大于0")
     private BigDecimal amount;
 
+    @Schema(description = "经费类型")
+    @NotBlank(message = "经费类型不能为空")
+    private String fundType;
+
     @Schema(description = "资金用途详细说明")
     @NotBlank(message = "资金用途不能为空")
     private String usageDesc;
+
+    @Schema(description = "报销凭证/发票链接(多张图用逗号隔开)")
+    private String receiptUrls;
 }

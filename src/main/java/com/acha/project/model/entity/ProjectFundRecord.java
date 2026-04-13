@@ -31,9 +31,17 @@ public class ProjectFundRecord implements Serializable {
     @TableField("amount")
     private BigDecimal amount;
 
+    @Schema(description = "经费类型(关联sys_config的config_value)")
+    @TableField("fund_type")
+    private String fundType;
+
     @Schema(description = "资金用途详细说明")
     @TableField("usage_desc")
     private String usageDesc;
+
+    @Schema(description = "报销凭证/发票链接(多张图用逗号隔开)")
+    @TableField("receipt_urls")
+    private String receiptUrls;
 
     @Schema(description = "审批状态:0-待审批,1-已通过,2-已打回")
     @TableField("status")

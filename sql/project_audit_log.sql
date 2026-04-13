@@ -6,6 +6,7 @@
 -- 表名：project_audit_log (全局通用审计流水表)
 -- 作用：永久保存项目、经费、成果的每一次状态变更和审核意见！
 -- ==========================================================
+DROP TABLE IF EXISTS `project_audit_log`;
 CREATE TABLE `project_audit_log` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '流水主键',
   -- 1. 核心关联 (为了前端能一把查出整个项目的所有时间轴)

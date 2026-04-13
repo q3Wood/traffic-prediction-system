@@ -17,8 +17,17 @@ public class FundVO implements Serializable {
     @Schema(description = "所属项目ID")
     private Long projectId;
 
+    @Schema(description = "所属项目名称")
+    private String projectName;
+
+    @Schema(description = "经费类型")
+    private String fundType;
+
     @Schema(description = "申请用途(对应实体类的usageDesc)")
     private String usageDesc;
+
+    @Schema(description = "报销凭证/发票链接(多张图用逗号隔开)")
+    private String receiptUrls;
 
     @Schema(description = "申请金额")
     private BigDecimal amount;

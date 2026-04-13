@@ -20,6 +20,11 @@ public class StatisticsServiceImpl implements StatisticsService {
     private StatisticsMapper statisticsMapper;
 
     @Override
+    /**
+     * 获取系统数据总览
+     * @param requestDTO 统计查询参数
+     * @return 系统数据概述
+     */
     public OverviewVO getOverview(StatisticsQueryRequestDTO requestDTO) {
         OverviewVO vo = statisticsMapper.getOverviewStatistic(requestDTO);
         if (vo == null) {
@@ -29,11 +34,21 @@ public class StatisticsServiceImpl implements StatisticsService {
     }
 
     @Override
+    /**
+     * 获取经费控控趋势数据
+     * @param requestDTO 统计查询参数
+     * @return 经费趋势数据列表
+     */
     public List<FundTrendVO> getFundTrend(StatisticsQueryRequestDTO requestDTO) {
         return statisticsMapper.getFundTrend(requestDTO);
     }
 
     @Override
+    /**
+     * 获取成果提交趋势数据
+     * @param requestDTO 统计查询参数
+     * @return 成果趋势数据列表
+     */
     public List<AchievementTrendVO> getAchievementTrend(StatisticsQueryRequestDTO requestDTO) {
         return statisticsMapper.getAchievementTrend(requestDTO);
     }

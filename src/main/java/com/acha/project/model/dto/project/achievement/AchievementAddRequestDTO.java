@@ -28,6 +28,9 @@ public class AchievementAddRequestDTO implements Serializable {
     @NotBlank(message = "成果类型不能为空")
     private String achievementType;
 
+    @Schema(description = "成果质量级别(如:优秀 / 良好 / 一般等，可选)")
+    private String qualityGrade;
+
     @Schema(description = "附件文件名称(前期上传接口返回的名字)")
     @NotBlank(message = "附件不能为空")
     private String fileUrl;

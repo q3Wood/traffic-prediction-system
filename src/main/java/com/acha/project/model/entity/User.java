@@ -43,6 +43,10 @@ public class User implements Serializable {
     @TableField("email")
     private String email;
 
+    @Schema(description = "用户头像 URL（阿里云 OSS 地址）")
+    @TableField("avatar_url")
+    private String avatarUrl;
+
     @Schema(description = "创建时间")
     private Date createTime;
 

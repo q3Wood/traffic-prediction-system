@@ -1,12 +1,13 @@
 package com.acha.project.service;
 
 import com.acha.project.model.dto.project.info.ProjectAuditRequestDTO;
+import com.acha.project.model.dto.project.info.ProjectCloseRequestDTO;
 import com.acha.project.model.dto.project.info.ProjectDeleteRequestDTO;
 import com.acha.project.model.dto.project.info.ProjectResubmitRequestDTO;
 import com.acha.project.model.entity.ProjectInfo;
 import com.acha.project.model.vo.project.ProjectResubmitVO;
 import com.baomidou.mybatisplus.extension.service.IService;
-
+import java.math.BigDecimal;
 public interface ProjectInfoService extends IService<ProjectInfo>{
 
     /**
@@ -16,7 +17,7 @@ public interface ProjectInfoService extends IService<ProjectInfo>{
      * @param budget 项目预算
      * @return 创建成功的项目信息
      */
-    void addProject(String projectName, String description, java.math.BigDecimal budget);
+    void addProject(String projectName, String description, BigDecimal budget);
 
     /**
      * 审核科研项目
@@ -48,5 +49,10 @@ public interface ProjectInfoService extends IService<ProjectInfo>{
      * 项目驳回后修改重提（更新原记录）
      */
     ProjectResubmitVO resubmitProject(ProjectResubmitRequestDTO request);
+
+    /**
+     * 项目结题
+     */
+    void closeProject(ProjectCloseRequestDTO request);
 }
 

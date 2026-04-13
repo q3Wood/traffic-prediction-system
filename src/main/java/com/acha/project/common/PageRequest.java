@@ -1,6 +1,8 @@
 package com.acha.project.common;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -36,11 +38,10 @@ public class PageRequest {
 
     /**
      * 转换为 MyBatis-Plus 的 Page 对象
-     * 注意：加 @JsonIgnore 是为了防止 Swagger 把它当成请求参数解析出来
      * @param <T>
      * @return
      */
-    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JsonIgnore
     public <T> Page<T> getMyBatisPage() {
         return new Page<>(this.current, this.pageSize);
     }

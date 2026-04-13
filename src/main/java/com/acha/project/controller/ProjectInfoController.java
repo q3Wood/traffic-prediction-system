@@ -3,6 +3,7 @@ package com.acha.project.controller;
 import com.acha.project.common.BaseResponse;
 import com.acha.project.model.dto.project.info.ProjectAddRequestDTO;
 import com.acha.project.model.dto.project.info.ProjectAuditRequestDTO;
+import com.acha.project.model.dto.project.info.ProjectCloseRequestDTO;
 import com.acha.project.model.dto.project.info.ProjectDeleteRequestDTO;
 import com.acha.project.model.dto.project.info.ProjectResubmitRequestDTO;
 import com.acha.project.model.vo.project.ProjectResubmitVO;
@@ -11,6 +12,10 @@ import com.acha.project.service.ProjectInfoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.acha.project.common.PageRequest;
+import com.acha.project.model.dto.project.info.ProjectQueryRequestDTO;
+import com.acha.project.model.vo.project.ProjectInfoVO;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 
@@ -72,10 +77,20 @@ public class ProjectInfoController {
      * 修改后重提（更新原项目，不新建ID）
      */
     @PostMapping("/resubmit")
-    @Operation(summary = "项目修改后重提", description = "仅负责人或管理员可将驳回项目重提为待审")
+    @Operation(summary = "项目修改后重提", description = "仅负责人可将驳回项目重提为待审")
     public BaseResponse<ProjectResubmitVO> resubmitProject(@RequestBody @Valid ProjectResubmitRequestDTO request) {
         ProjectResubmitVO result = projectInfoService.resubmitProject(request);
         return BaseResponse.success(result, "重提成功");
+    }
+
+    /**
+     * 项目结题
+     */
+    @PostMapping("/close")
+    @Operation(summary = "提交结题申请", description = "项目负责人可提交结题申请，需管理员审核后生效")
+    public BaseResponse<String> closeProject(@RequestBody @Valid ProjectCloseRequestDTO request) {
+        projectInfoService.closeProject(request);
+        return BaseResponse.success("结题申请已提交，待管理员审核");
     }
 
     /**
@@ -83,10 +98,11 @@ public class ProjectInfoController {
      * @param request 分页与查询条件
      * @return 带分页的项目列表
      */
+    // 在前端view/project/list.vue中调用此接口获取项目列表数据
     @PostMapping("/list/page")
     @Operation(summary = "项目列表分页查询", description = "普通用户只能看自己申请的项目，管理员能看所有项目")
-    public BaseResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<com.acha.project.model.vo.project.ProjectInfoVO>> listProjectByPage(
-            @RequestBody com.acha.project.model.dto.project.info.ProjectQueryRequestDTO request) {
+    public BaseResponse<Page<ProjectInfoVO>> listProjectByPage(
+            @RequestBody ProjectQueryRequestDTO request) {
         return BaseResponse.success(projectInfoService.pageProjects(request));
     }
 
@@ -97,7 +113,7 @@ public class ProjectInfoController {
      */
     @GetMapping("/get")
     @Operation(summary = "获取单个项目详情", description = "通过ID获取连表查询后的详细项目信息")
-    public BaseResponse<com.acha.project.model.vo.project.ProjectInfoVO> getProjectById(@RequestParam("id") Long id) {
+    public BaseResponse<ProjectInfoVO> getProjectById(@RequestParam("id") Long id) {
         return BaseResponse.success(projectInfoService.getProjectDetailById(id));
     }
 

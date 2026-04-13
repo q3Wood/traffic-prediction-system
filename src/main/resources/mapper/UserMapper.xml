@@ -14,6 +14,7 @@
         <result column="role" property="role" />
         <result column="phone" property="phone" />
         <result column="email" property="email" />
+        <result column="avatar_url" property="avatarUrl" />
         <result column="create_time" property="createTime" />
         <result column="update_time" property="updateTime" />
         <result column="del_flag" property="delFlag" />
@@ -21,7 +22,7 @@
 
     <!-- 通用查询结果列 -->
     <sql id="Base_Column_List">
-        id, username, password, real_name, role, phone, email, create_time, update_time, del_flag
+        id, username, password, real_name, role, phone, email, avatar_url, create_time, update_time, del_flag
     </sql>
 
     <!-- 1. 根据用户名统计数量 -->
@@ -90,9 +91,21 @@
             <if test="email != null and email != ''">
                 email = #{email},
             </if>
+            <if test="avatarUrl != null and avatarUrl != ''">
+                avatar_url = #{avatarUrl},
+            </if>
             update_time = NOW()
         </set>
         WHERE id = #{id}
+    </update>
+
+    <!-- 逻辑删除用户 -->
+    <update id="logicalDeleteUser">
+        UPDATE sys_user
+        SET del_flag = 1,
+            update_time = NOW()
+        WHERE id = #{id}
+          AND del_flag = 0
     </update>
 
     <!-- 6. 查询所有用户 -->
@@ -106,34 +119,52 @@
 
     <!-- 手写分页查询：统计总数 -->
     <select id="countUsers" resultType="java.lang.Long">
-        SELECT COUNT(*)
-        FROM sys_user
-        WHERE del_flag = 0
+        SELECT COUNT(DISTINCT u.id)
+        FROM sys_user u
+        WHERE u.del_flag = 0
+        <!-- 如果 scope = "related"，只返回当前用户和当前用户参与项目的负责人 -->
+        <if test="requestDTO != null and requestDTO.scope != null and requestDTO.scope == 'related'">
+            AND (u.id = #{currentUserId} OR u.id IN (
+                SELECT DISTINCT p.leader_id 
+                FROM project_member pm
+                JOIN project_info p ON pm.project_id = p.id
+                WHERE pm.user_id = #{currentUserId} AND pm.del_flag = 0 AND p.del_flag = 0
+            ))
+        </if>
         <if test="requestDTO != null">
             <if test="requestDTO.searchText != null and requestDTO.searchText != ''">
-                AND (username LIKE CONCAT('%', #{requestDTO.searchText}, '%') OR real_name LIKE CONCAT('%', #{requestDTO.searchText}, '%'))
+                AND (u.username LIKE CONCAT('%', #{requestDTO.searchText}, '%') OR u.real_name LIKE CONCAT('%', #{requestDTO.searchText}, '%'))
             </if>
             <if test="requestDTO.role != null">
-                AND role = #{requestDTO.role}
+                AND u.role = #{requestDTO.role}
             </if>
         </if>
     </select>
 
     <!-- 手写分页查询：获取列表 -->
     <select id="listUsersByPage" resultMap="BaseResultMap">
-        SELECT
+        SELECT DISTINCT
         <include refid="Base_Column_List"/>
-        FROM sys_user
-        WHERE del_flag = 0
+        FROM sys_user u
+        WHERE u.del_flag = 0
+        <!-- 如果 scope = "related"，只返回当前用户和当前用户参与项目的负责人 -->
+        <if test="requestDTO != null and requestDTO.scope != null and requestDTO.scope == 'related'">
+            AND (u.id = #{currentUserId} OR u.id IN (
+                SELECT DISTINCT p.leader_id 
+                FROM project_member pm
+                JOIN project_info p ON pm.project_id = p.id
+                WHERE pm.user_id = #{currentUserId} AND pm.del_flag = 0 AND p.del_flag = 0
+            ))
+        </if>
         <if test="requestDTO != null">
             <if test="requestDTO.searchText != null and requestDTO.searchText != ''">
-                AND (username LIKE CONCAT('%', #{requestDTO.searchText}, '%') OR real_name LIKE CONCAT('%', #{requestDTO.searchText}, '%'))
+                AND (u.username LIKE CONCAT('%', #{requestDTO.searchText}, '%') OR u.real_name LIKE CONCAT('%', #{requestDTO.searchText}, '%'))
             </if>
             <if test="requestDTO.role != null">
-                AND role = #{requestDTO.role}
+                AND u.role = #{requestDTO.role}
             </if>
         </if>
-        ORDER BY create_time DESC
+        ORDER BY u.create_time DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

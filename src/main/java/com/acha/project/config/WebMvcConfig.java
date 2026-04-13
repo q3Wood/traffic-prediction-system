@@ -24,7 +24,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
-        // 注册我们写的登录拦截器
         registry.addInterceptor(Objects.requireNonNull(loginInterceptor))
                 // 1. 拦截所有请求
                 .addPathPatterns("/**")

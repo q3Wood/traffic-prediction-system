@@ -18,12 +18,12 @@ public class UserRegisterRequestDTO implements Serializable {
 
     @Schema(description = "用户账号", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "账号不能为空")
-    @Size(min = 3, message = "账号长度不能少于 3 位")
+    @Size(min = 4, message = "账号长度不能少于 4 位")
     private String username;
 
     @Schema(description = "用户密码", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "密码不能为空")
-    @Size(min = 6, message = "密码长度不能少于 6 位")
+    @Size(min = 8, message = "密码长度不能少于 8 位")
     private String password;
 
     @Schema(description = "校验密码", requiredMode = Schema.RequiredMode.REQUIRED)

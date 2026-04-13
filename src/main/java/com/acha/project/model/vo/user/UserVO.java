@@ -24,6 +24,8 @@ public class UserVO implements Serializable {
 
     private String email;
 
+    private String avatarUrl;
+
     private Date createTime;
 
     private String token;
